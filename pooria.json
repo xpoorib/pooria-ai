@@ -1,0 +1,9 @@
+{
+  "name": "pooriaai",
+  "version": "0.1.0",
+  "description": "POORIA AI provider and retrieval utilities",
+  "license": "MIT",
+  "main": "src/AI.por",
+  "pooria": ">=0.1.0",
+  "dependencies": {}
+}
