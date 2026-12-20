@@ -1,0 +1,1 @@
+POORIA AI keeps document ingestion local. Applications choose what to embed and which endpoint receives it.

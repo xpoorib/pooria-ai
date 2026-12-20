@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pooria-toolchain:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout POORIA AI
+        uses: actions/checkout@v4
+      - name: Checkout upstream POORIA compiler/runtime
+        uses: actions/checkout@v4
+        with:
+          repository: xpoorib/pooria-language
+          ref: b52ee819d0db11346a1edef8ec707cb721896152
+          path: pooria-language
+      - name: Build upstream compiler
+        run: make -C pooria-language
+      - name: Run upstream regression suite
+        run: make -C pooria-language test
+      - name: Check POORIA AI and run local contract tests
+        run: make test POR="$GITHUB_WORKSPACE/pooria-language/por"
