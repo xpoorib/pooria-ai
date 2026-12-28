@@ -1,6 +1,6 @@
 # API reference
 
-Import the module with `use "../src/AI.por".` from repository examples. Its exported names are accessed through `AI.*`. It imports only POORIA standard-library modules. Public values are POORIA maps/lists; result maps contain `ok` (`Bool`) and, on failure, `category`, `message`, and `status`.
+Import the module with `use "../src/AI.pooria".` from repository examples. Its exported names are accessed through `AI.*`. It imports only POORIA standard-library modules. Public values are POORIA maps/lists; result maps contain `ok` (`Bool`) and, on failure, `category`, `message`, and `status`.
 
 ## Configuration and chat
 

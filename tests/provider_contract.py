@@ -120,7 +120,7 @@ def main() -> int:
     env["AI_TEST_URL"] = f"http://127.0.0.1:{server.server_port}/v1"
     try:
         run = subprocess.run(
-            [por, "run", str(ROOT / "tests" / "provider_contract.por")],
+            [por, "run", str(ROOT / "tests" / "provider_contract.pooria")],
             cwd=ROOT,
             env=env,
             text=True,

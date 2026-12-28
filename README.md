@@ -21,7 +21,7 @@ make test POR=/path/to/pooria-language/por
 Import from a checkout (the example path is relative to `examples/`):
 
 ```pooria
-use "../src/AI.por".
+use "../src/AI.pooria".
 use Files.
 use Conversion.
 
@@ -46,7 +46,7 @@ Set `OPENAI_API_KEY` outside source control, then execute with the upstream comp
 
 ```sh
 export OPENAI_API_KEY='…'
-/path/to/pooria-language/por run examples/chat.por
+/path/to/pooria-language/por run examples/chat.pooria
 ```
 
 The key is never written into this repository by the library. **Important:** the current upstream HTTP implementation invokes the system `curl`; its argv-based header passing can expose an authorization header to local process-inspection tools. Use a trusted host and account, avoid shared multi-user machines, and see [SECURITY.md](SECURITY.md). This is a limitation of the current runtime transport, not a claim of fully hardened secret handling.
@@ -64,7 +64,7 @@ The key is never written into this repository by the library. **Important:** the
 
 The providers use OpenAI-compatible `/chat/completions` and `/embeddings` request formats. Vendor compatibility depends on the server/model supporting those routes and options. `AI.custom(provider, model, base_url, api_key, timeout_ms, retries)` supports compatible gateways and local endpoints. Configure endpoints only from trusted application configuration; do not accept arbitrary endpoint URLs from untrusted users.
 
-Ollama local development requires a separately installed and running Ollama server and a model that supports the relevant endpoint. `examples/chat.por` accepts `POORIA_AI_PROVIDER=ollama`; `examples/local_rag.por` uses separate local chat and embedding models. No Ollama model download, server startup, or inference result is bundled or faked.
+Ollama local development requires a separately installed and running Ollama server and a model that supports the relevant endpoint. `examples/chat.pooria` accepts `POORIA_AI_PROVIDER=ollama`; `examples/local_rag.pooria` uses separate local chat and embedding models. No Ollama model download, server startup, or inference result is bundled or faked.
 
 ## POORIA API
 
@@ -88,7 +88,7 @@ Core functions:
 Verified with the real upstream toolchain during implementation:
 
 - `pooria-language` HEAD inspected at `b52ee819d0db11346a1edef8ec707cb721896152`; native C11 compiler/VM and standard library build successfully with its Makefile.
-- `por check src/AI.por tests/provider_contract.por` succeeds (all module dependencies resolved by the real compiler).
+- `por check src/AI.pooria tests/provider_contract.pooria` succeeds (all module dependencies resolved by the real compiler).
 - Provider contract integration executes `por run` against an ephemeral local HTTP test double: request construction/auth header, chat parsing, usage, malformed JSON and response shape, HTTP 429, 503 retry, timeout mapping, embedding validation, structured output, classification, tool-call preservation without dispatch, retrieval/RAG assembly, file chunking and templates.
 - The upstream `make test` suite completed with 659 language unit checks, 149 package checks, 112 integration checks, 69 package-manager checks, 21 examples, 124 spec checks, and 8 fuzz-smoke targets. The runner emitted an expected-looking operand-stack trace during an error-path integration case while returning success; upstream suite results are reported as observed, not proof that every warning is harmless.
 
