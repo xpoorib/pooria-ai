@@ -1,6 +1,6 @@
 # Contract/integration test against a local HTTP test double. No inference
 # result from this fixture is real or suitable for application use.
-use "../src/AI.por".
+use "../src/AI.pooria".
 use Files.
 use Conversion.
 

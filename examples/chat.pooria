@@ -1,6 +1,6 @@
 # Requires a real configured provider when executed. Contract tests use a
 # separate local test double and do not use this example or claim inference.
-use "../src/AI.por".
+use "../src/AI.pooria".
 use Files.
 use Conversion.
 

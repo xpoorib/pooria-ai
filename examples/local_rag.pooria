@@ -1,7 +1,7 @@
 # Local-only RAG demonstration. Requires an Ollama server with compatible
 # /v1/chat/completions and /v1/embeddings support and two suitable models.
 # No remote provider is contacted by these Ollama defaults.
-use "../src/AI.por".
+use "../src/AI.pooria".
 use Files.
 use Conversion.
 
