@@ -8,15 +8,17 @@ Import the module with `use "../src/AI.pooria".` from repository examples. Its e
 AI.configure(provider as Text, model as Text) as Map[Any, Any]
 AI.custom(provider as Text, model as Text, base_url as Text,
           api_key as Text, timeout_ms as Int, retries as Int) as Map[Any, Any]
+AI.custom_env(provider as Text, model as Text, base_url as Text,
+              secret_env as Text, timeout_ms as Int, retries as Int) as Map[Any, Any]
 AI.message(role as Text, content as Text) as Map[Any, Any]
 AI.chat(config as Map[Any, Any], messages as List[Any]) as Map[Any, Any]
 AI.chat_with_tools(config as Map[Any, Any], messages as List[Any],
                    tools as List[Any]) as Map[Any, Any]
 ```
 
-`configure` supports `openai`, `groq`, `openrouter`, and `ollama`. It reads the provider's documented environment variable without changing it. It returns `{ok:false, category:"configuration", ...}` for an unknown provider. `custom` permits a caller-selected OpenAI-compatible base endpoint, including a local mock or gateway; it rejects an empty model/base URL, negative timeouts, and retry counts outside 0–5. The caller is responsible for endpoint trust and key management.
+`configure` supports `openai`, `groq`, `openrouter`, and `ollama`. It stores the hosted provider's environment-variable name in the configuration and reads the secret only when making a request; the returned map does not contain the hosted key value. It returns `{ok:false, category:"configuration", ...}` for an unknown provider. `custom` permits an OpenAI-compatible endpoint and stores its literal key in the config; prefer `custom_env(provider, model, base_url, secret_env, timeout_ms, retries)` to reference a named environment variable instead. Remote custom endpoints must use HTTPS; plain HTTP is allowed only for loopback hosts. Timeout values are 0..600000 ms; retries are 0..5. Endpoints reject query, fragment and userinfo characters. This is basic validation, not complete SSRF protection; keep endpoint configuration under trusted application control.
 
-Chat requests are JSON POSTs to `<base_url>/chat/completions`, with `stream:false`. Messages use the compatible `{role, content}` shape. The success map includes:
+Chat requests are JSON POSTs to `<base_url>/chat/completions`, with `stream:false`. Messages must be 1..1000 objects with role in `system`, `developer`, `user`, `assistant`, `tool`, text `content`, no more than 1,000,000 characters per message and 2,000,000 serialized characters total. Tools are limited to 128 JSON-compatible function declarations, each named and bounded; the aggregate serialized request ceiling is 2,000,000 characters. Embedding inputs must be 1..2048 non-empty text strings, at most 100,000 characters each and 2,000,000 total. These are early request guards, not provider token-limit calculations. The success map includes:
 
 ```text
 {
@@ -32,9 +34,9 @@ Chat requests are JSON POSTs to `<base_url>/chat/completions`, with `stream:fals
 }
 ```
 
-Failure categories include `configuration`, `transport`, `http`, `malformed_response`, and `invalid_structured_output`. HTTP failures preserve the HTTP status and response body. Transport failures have status 0 and a runtime-derived message. Avoid logging full `raw` responses or error bodies if prompts may contain private data.
+Failure categories include `configuration`, `validation`, `transport`, `http`, `malformed_response`, `invalid_structured_output`, `invalid_output`, and `document`. HTTP failures preserve the HTTP status and response body. Transport failures have status 0 and a runtime-derived message. Avoid logging full `raw` responses or error bodies if prompts may contain private data.
 
-Chat retries are bounded to 0–5 and apply to transport failures, HTTP 429 and HTTP 5xx. Backoff is linear at 100 ms per retry ordinal. 4xx errors other than 429 are not retried. Embeddings are not retried. Calls are synchronous.
+Chat and embedding retries are bounded to 0–5 and apply to transport failures, HTTP 429 and HTTP 5xx. Backoff is linear at 100 ms per retry ordinal. An integer `Retry-After` header is honored for 429 and capped at 30 seconds; HTTP-date syntax is not supported. 4xx errors other than 429 are not retried. Each retry starts a new per-attempt timeout, so total elapsed time can exceed `timeout_ms`. Calls are synchronous. There is no proactive shared rate limiter.
 
 ## Structured data, prompts and tools
 
@@ -61,7 +63,7 @@ AI.rag(config, question as Text, documents as List[Any], vectors as List[Any],
        query_vector as List[Any], limit as Int) as Map[Any, Any]
 ```
 
-Embeddings POST to `<base_url>/embeddings` with the configured model. The response includes `embeddings` (list of numeric vectors) and provider `usage` when present. Input/output counts must match. The application chooses the embedding model and calls this API explicitly.
+Embeddings POST to `<base_url>/embeddings` with the configured model. The response includes `embeddings` (list of numeric vectors) and provider `usage` when present. Input/output counts must match; each vector must be non-empty, numeric and match the other vectors' dimensions. If a response item includes an `index`, it must match its returned position. The application chooses the embedding model and calls this API explicitly.
 
 `cosine_similarity` returns `-2.0` for empty, dimension-mismatched, or zero-norm vectors; non-numeric members raise a catchable conversion fault. Otherwise the mathematical range is `[-1, 1]`. `retrieve` returns up to `limit` maps `{text, score, index}` sorted by descending similarity and skips invalid-shape scores. It expects caller-aligned texts and vectors. The exact scan/sort is not optimized for large corpora.
 

@@ -53,7 +53,7 @@ The key is never written into this repository by the library. **Important:** the
 
 ## Provider setup
 
-`AI.configure(provider, model)` returns a configuration map and reads the conventional environment variable for hosted providers:
+`AI.configure(provider, model)` returns a configuration map with an environment-variable reference (not the hosted key value). It reads the key when a request is sent. `AI.custom_env(...)` provides the same reference-based pattern for compatible endpoints; `AI.custom(...)` retains the literal key in its returned map. See security notes before using the argv-based HTTP transport. Provider defaults:
 
 | Provider | Endpoint | Environment variable |
 |---|---|---|
@@ -87,17 +87,17 @@ Core functions:
 
 Verified with the real upstream toolchain during implementation:
 
-- `pooria-language` HEAD inspected at `b52ee819d0db11346a1edef8ec707cb721896152`; native C11 compiler/VM and standard library build successfully with its Makefile.
+- The POORIA C11 compiler/VM and standard library build successfully. CI pins the upstream toolchain at `b52ee819d0db11346a1edef8ec707cb721896152`; the latest local upstream checkout also built at `c346c1c121d65733a61b16bea3baedefc8c06f7f`.
 - `por check src/AI.pooria tests/provider_contract.pooria` succeeds (all module dependencies resolved by the real compiler).
 - Provider contract integration executes `por run` against an ephemeral local HTTP test double: request construction/auth header, chat parsing, usage, malformed JSON and response shape, HTTP 429, 503 retry, timeout mapping, embedding validation, structured output, classification, tool-call preservation without dispatch, retrieval/RAG assembly, file chunking and templates.
-- The upstream `make test` suite completed with 659 language unit checks, 149 package checks, 112 integration checks, 69 package-manager checks, 21 examples, 124 spec checks, and 8 fuzz-smoke targets. The runner emitted an expected-looking operand-stack trace during an error-path integration case while returning success; upstream suite results are reported as observed, not proof that every warning is harmless.
+- The upstream `make test` suite on local toolchain snapshot `c346c1c121d65733a61b16bea3baedefc8c06f7f` completed with 659 language unit checks, 152 package checks, 120 integration checks, 69 package-manager checks, 26 examples, 124 spec checks, and 8 fuzz-smoke targets. CI separately runs the suite on its pinned `b52ee819d0db11346a1edef8ec707cb721896152` toolchain. Upstream emitted a stack-overflow trace during an error-path integration while the suite returned success; this is recorded as observed, not assumed harmless.
 
 Not available or not verified:
 
 - No live OpenAI, Groq, OpenRouter or Ollama inference request was made. Developer network restrictions and absence of credentials precluded live-provider verification. Contract tests are test doubles only.
 - POORIA HTTP is synchronous and buffers full responses. Therefore streaming and cancellation are not available through this library. Request timeouts are handled by the upstream runtime, rounded up to whole seconds for HTTP requests, with a documented default and a response-size ceiling.
-- Automatic retries (0–5, configurable) are for chat transport failures, HTTP 429 and HTTP 5xx only. Embeddings do not retry.
-- Provider error bodies are surfaced as response text; vendor-specific error schemas are not normalized beyond category/status.
+- Automatic retries (0–5, configurable) apply to chat and embedding transport failures, HTTP 429 and HTTP 5xx. Integer `Retry-After` values on 429 are honored up to 30 seconds.
+- Provider error bodies are returned as response text after exact API-key-string redaction; other prompt or personal data in an error body may remain. Vendor-specific error schemas are not normalized beyond category/status.
 - Tool definitions and arguments are not deeply JSON-schema validated and are never dispatched. The app must authenticate/authorize each proposed action and validate arguments independently.
 - Structured output checks JSON parseability and an optional top-level JSON type, not a complete JSON Schema.
 - Retrieval is an in-memory exact cosine scan with an insertion sort, intended for modest data sets. Chunking counts Unicode code points, not tokens. No vector database or persistent index is included.

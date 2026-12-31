@@ -3,6 +3,8 @@
 use "../src/AI.pooria".
 use Files.
 use Conversion.
+use JSON.
+use Strings.
 
 let endpoint as Text be Files.env("AI_TEST_URL").
 let cfg be AI.custom("openai-compatible", "contract-model", endpoint, "contract-test-key", 5000, 1).
@@ -14,21 +16,63 @@ let invalid_config be AI.chat({"ok": true}, [AI.message("user", "should not send
 if Conversion.expect_bool(invalid_config["ok"]) or invalid_config["category"] != "configuration" then
   print("FAIL: incomplete configuration must return a provider-independent error").
 end
+let unsafe_url_cfg be AI.custom("custom", "model", "http://example.com/v1", "", 1000, 0).
+if Conversion.expect_bool(unsafe_url_cfg["ok"]) then
+  print("FAIL: custom remote HTTP endpoint should be rejected").
+end
+let userinfo_url_cfg be AI.custom("custom", "model", "https://user:pass@example.com/v1", "", 1000, 0).
+if Conversion.expect_bool(userinfo_url_cfg["ok"]) then
+  print("FAIL: URL userinfo should be rejected").
+end
+let invalid_timeout_cfg be AI.custom("custom", "model", endpoint, "", 600001, 0).
+if Conversion.expect_bool(invalid_timeout_cfg["ok"]) then
+  print("FAIL: timeout over configured safety cap should be rejected").
+end
+let invalid_message be AI.chat(cfg, [{"role": "user", "content": 42}]).
+if Conversion.expect_bool(invalid_message["ok"]) or invalid_message["category"] != "validation" then
+  print("FAIL: invalid outgoing message should be rejected before transport").
+end
+let invalid_tools be AI.chat_with_tools(cfg, [AI.message("user", "tool")], [{"type": "function", "function": {}}]).
+if Conversion.expect_bool(invalid_tools["ok"]) or invalid_tools["category"] != "validation" then
+  print("FAIL: invalid tool declaration should be rejected before transport").
+end
+
+Files.set_env("OPENAI_API_KEY", "").
+let missing_key_cfg be AI.configure("openai", "fixture-model").
+let missing_key_result be AI.chat(missing_key_cfg, [AI.message("user", "no secret available")]).
+if Conversion.expect_bool(missing_key_result["ok"]) or missing_key_result["category"] != "configuration" then
+  print("FAIL: missing hosted API key should fail locally").
+end
 
 Files.set_env("GROQ_API_KEY", "fixture-groq-key").
 let groq_preset be AI.configure("groq", "fixture-model").
-if not Conversion.expect_bool(groq_preset["ok"]) or groq_preset["base_url"] != "https://api.groq.com/openai/v1" or groq_preset["api_key"] != "fixture-groq-key" then
-  print("FAIL: Groq preset or environment configuration failed").
+if not Conversion.expect_bool(groq_preset["ok"]) or groq_preset["base_url"] != "https://api.groq.com/openai/v1" or groq_preset["api_key"] != "" or groq_preset["secret_env"] != "GROQ_API_KEY" then
+  print("FAIL: Groq preset should hold an environment reference, not a secret value").
 end
 Files.set_env("OPENROUTER_API_KEY", "fixture-router-key").
 let router_preset be AI.configure("openrouter", "fixture-model").
-if not Conversion.expect_bool(router_preset["ok"]) or router_preset["base_url"] != "https://openrouter.ai/api/v1" or router_preset["api_key"] != "fixture-router-key" then
-  print("FAIL: OpenRouter preset or environment configuration failed").
+if not Conversion.expect_bool(router_preset["ok"]) or router_preset["base_url"] != "https://openrouter.ai/api/v1" or router_preset["api_key"] != "" or router_preset["secret_env"] != "OPENROUTER_API_KEY" then
+  print("FAIL: OpenRouter preset should retain only an environment reference").
 end
 let ollama_preset be AI.configure("ollama", "local-fixture-model").
 if not Conversion.expect_bool(ollama_preset["ok"]) or ollama_preset["base_url"] != "http://127.0.0.1:11434/v1" then
   print("FAIL: Ollama local preset configuration failed").
 end
+Files.set_env("AI_CONTRACT_SECRET", "contract-test-key").
+let env_secret_cfg be AI.custom_env("custom", "secret-echo", endpoint, "AI_CONTRACT_SECRET", 5000, 0).
+if env_secret_cfg["api_key"] != "" or env_secret_cfg["secret_env"] != "AI_CONTRACT_SECRET" then
+  print("FAIL: custom_env retained a literal secret").
+end
+let secret_echo be AI.chat(env_secret_cfg, [AI.message("user", "echo")]).
+if not Conversion.expect_bool(secret_echo["ok"]) or secret_echo["content"] != "[REDACTED]" or Strings.contains(JSON.stringify(secret_echo), "contract-test-key") then
+  print("FAIL: model response secret was not redacted").
+end
+let secret_error_cfg be AI.custom_env("custom", "secret-error", endpoint, "AI_CONTRACT_SECRET", 5000, 0).
+let secret_error be AI.chat(secret_error_cfg, [AI.message("user", "error")]).
+if Conversion.expect_bool(secret_error["ok"]) or Strings.contains(Conversion.expect_text(secret_error["message"]), "contract-test-key") then
+  print("FAIL: provider error response leaked a credential").
+end
+
 let router_cfg be AI.custom("openrouter", "openrouter-contract", endpoint, "contract-test-key", 5000, 0).
 let router_result be AI.chat(router_cfg, [AI.message("user", "OpenRouter headers")]).
 if not Conversion.expect_bool(router_result["ok"]) then
@@ -75,6 +119,11 @@ let retried be AI.chat(retry_cfg, [AI.message("user", "retry")]).
 if not Conversion.expect_bool(retried["ok"]) or retried["content"] != "contract response" then
   print("FAIL: " + "retry after a transient server error failed").
 end
+let rate_retry_cfg be AI.custom("openai-compatible", "rate-retry", endpoint, "contract-test-key", 5000, 1).
+let rate_retried be AI.chat(rate_retry_cfg, [AI.message("user", "respect Retry-After")]).
+if not Conversion.expect_bool(rate_retried["ok"]) or rate_retried["content"] != "rate recovered" then
+  print("FAIL: HTTP 429 Retry-After was not honored for retry").
+end
 
 let vectors_cfg be AI.custom("openai-compatible", "embedding-model", endpoint, "contract-test-key", 5000, 0).
 let embedded be AI.embeddings(vectors_cfg, ["alpha", "beta"]).
@@ -83,6 +132,15 @@ if not Conversion.expect_bool(embedded["ok"]) or len(Conversion.expect_list(embe
 end
 if AI.cosine_similarity(Conversion.expect_list(Conversion.expect_list(embedded["embeddings"])[0]), [1.0, 0.0]) < 0.99 then
   print("FAIL: " + "cosine similarity failed").
+end
+let embedding_retry_cfg be AI.custom("openai-compatible", "embedding-retry", endpoint, "contract-test-key", 5000, 1).
+let embedding_retry be AI.embeddings(embedding_retry_cfg, ["alpha", "beta"]).
+if not Conversion.expect_bool(embedding_retry["ok"]) then
+  print("FAIL: embeddings retry after 429 Retry-After failed").
+end
+let empty_inputs be AI.embeddings(vectors_cfg, []).
+if Conversion.expect_bool(empty_inputs["ok"]) or empty_inputs["category"] != "validation" then
+  print("FAIL: empty embedding input should be rejected locally").
 end
 
 let structured_cfg be AI.custom("openai-compatible", "structured", endpoint, "contract-test-key", 5000, 0).
@@ -101,6 +159,21 @@ let offered_tools as List[Any] be [{"type": "function", "function": {"name": "lo
 let offered be AI.chat_with_tools(tool_cfg, [AI.message("user", "lookup")], offered_tools).
 if not Conversion.expect_bool(offered["ok"]) or len(Conversion.expect_list(offered["tool_calls"])) != 1 then
   print("FAIL: tool calls must be returned for explicit application authorization").
+end
+let tool_history as List[Any] be [AI.message("user", "lookup"), offered["assistant_message"], {"role": "tool", "tool_call_id": "call_test", "content": "record found"}].
+let tool_continuation be AI.chat(cfg, tool_history).
+if not Conversion.expect_bool(tool_continuation["ok"]) then
+  print("FAIL: valid assistant tool-call and tool-result history was rejected").
+end
+let bad_tool_cfg be AI.custom("openai-compatible", "bad-tool-model", endpoint, "contract-test-key", 5000, 0).
+let bad_tool be AI.chat(bad_tool_cfg, [AI.message("user", "malformed tool")]).
+if Conversion.expect_bool(bad_tool["ok"]) or bad_tool["category"] != "malformed_response" then
+  print("FAIL: malformed tool-call response was accepted").
+end
+let bad_tool_args_cfg be AI.custom("openai-compatible", "bad-tool-args", endpoint, "contract-test-key", 5000, 0).
+let bad_tool_args be AI.chat(bad_tool_args_cfg, [AI.message("user", "invalid tool arguments")]).
+if Conversion.expect_bool(bad_tool_args["ok"]) or bad_tool_args["category"] != "malformed_response" then
+  print("FAIL: malformed JSON tool arguments were accepted").
 end
 
 let slow_cfg be AI.custom("openai-compatible", "slow-timeout", endpoint, "contract-test-key", 1000, 0).
