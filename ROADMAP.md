@@ -16,7 +16,7 @@ This roadmap distinguishes shipped code from planned work. No future item should
 1. **Runtime transport hardening** — upstream HTTP should stop exposing headers in process argv, support precise timeouts, cancellation, response streaming, bounded retries and configurable response limits. This library currently cannot implement those guarantees itself.
 2. **Verified live provider matrix** — execute non-sensitive real smoke tests only with explicitly supplied credentials and approved network access; capture no prompts/secrets in logs.
 3. **Structured data** — optional provider JSON mode plus caller-supplied schema validation after safe implementation and tests.
-4. **Embedding/RAG resilience** — embedding retries, stable order/index validation, chunk overlap/token-aware splitting, optional persistent or indexed vector stores with performance tests.
+4. **Embedding/RAG resilience** — embedding retries and returned count/dimension/order checks are implemented; remaining work includes chunk overlap/token-aware splitting and optional persistent/indexed vector stores with performance tests.
 5. **Agent orchestration** — only after a POORIA permission/approval abstraction can be exercised end-to-end. Any dispatcher must make authorization and argument validation explicit; no default shell/filesystem execution.
 6. **Media and local engines** — assess image/speech APIs and llama.cpp/ONNX Runtime integrations only if an explicit native extension or runtime interface is supported upstream. Do not duplicate model runtimes.
 

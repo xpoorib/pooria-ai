@@ -22,6 +22,6 @@ Local model inference is useful for development without paid hosted APIs. Ensure
 
 ## Compatible gateways and test servers
 
-Use `AI.custom(provider, model, base_url, api_key, timeout_ms, retries)` for compatible endpoints. The endpoint must handle `/chat/completions` and/or `/embeddings`, and return the expected JSON structures. `provider` is metadata (except OpenRouter's two headers), while `base_url` controls routing. Configure explicit timeouts and retries for your deployment.
+Use `AI.custom(provider, model, base_url, api_key, timeout_ms, retries)` for compatible endpoints, or `AI.custom_env(provider, model, base_url, secret_env, timeout_ms, retries)` to avoid putting a literal secret in the config map. The endpoint must handle `/chat/completions` and/or `/embeddings`, and return the expected JSON structures. `provider` is metadata (except OpenRouter's two headers), while `base_url` controls routing. Remote custom URLs require HTTPS; local plaintext HTTP is limited to loopback host spellings. This does not defend against DNS rebinding, proxies, custom transports or other SSRF paths. Configure endpoints only from trusted settings. Timeout range is 0..600000 ms and retries 0..5; each retry receives a fresh timeout.
 
 The provider contract test in `tests/provider_contract.py` runs a test-only local HTTP server with fixed canned responses. It checks protocol and error handling only. It does not verify model quality, vendor uptime, a live credential, or real inference. There are no recorded live requests in this release.

@@ -16,6 +16,10 @@ ROOT = Path(__file__).resolve().parents[1]
 REQUESTS: list[dict] = []
 OBSERVED_HEADERS: list[dict[str, str]] = []
 RETRY_COUNT = 0
+RATE_RETRY_COUNT = 0
+EMBED_RETRY_COUNT = 0
+RATE_RETRY_TIMES: list[float] = []
+EMBED_RETRY_TIMES: list[float] = []
 
 
 class ProviderDouble(BaseHTTPRequestHandler):
@@ -32,7 +36,7 @@ class ProviderDouble(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self) -> None:  # noqa: N802 - stdlib handler API
-        global RETRY_COUNT
+        global RETRY_COUNT, RATE_RETRY_COUNT, EMBED_RETRY_COUNT
         size = int(self.headers.get("Content-Length", "0"))
         raw = self.rfile.read(size)
         try:
@@ -46,6 +50,16 @@ class ProviderDouble(BaseHTTPRequestHandler):
             self.respond(401, b'{"error":{"message":"test authorization missing"}}')
             return
         if self.path.endswith("/embeddings"):
+            if payload.get("model") == "embedding-retry":
+                EMBED_RETRY_TIMES.append(time.monotonic())
+                EMBED_RETRY_COUNT += 1
+                if EMBED_RETRY_COUNT == 1:
+                    self.send_response(429)
+                    self.send_header("Retry-After", "1")
+                    self.send_header("Content-Length", "33")
+                    self.end_headers()
+                    self.wfile.write(b'{"error":{"message":"slow down"}}')
+                    return
             if payload.get("model") == "bad-embedding":
                 self.respond(200, b'{"data":[{"embedding":["not-a-number"]}]}')
                 return
@@ -58,7 +72,23 @@ class ProviderDouble(BaseHTTPRequestHandler):
             }).encode())
             return
         model = payload.get("model")
-        if model == "openrouter-contract" and (
+        if model == "secret-echo":
+            self.respond(200, json.dumps({"choices": [{"message": {"role": "assistant", "content": "contract-test-key"}}]}).encode())
+        elif model == "secret-error":
+            self.respond(400, b'{"error":{"message":"contract-test-key rejected"}}')
+        elif model == "rate-retry":
+            RATE_RETRY_TIMES.append(time.monotonic())
+            RATE_RETRY_COUNT += 1
+            if RATE_RETRY_COUNT == 1:
+                self.send_response(429)
+                self.send_header("Retry-After", "1")
+                body = b'{"error":{"message":"slow down"}}'
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            self.respond(200, json.dumps({"choices": [{"message": {"role": "assistant", "content": "rate recovered"}}]}).encode())
+        elif model == "openrouter-contract" and (
             self.headers.get("HTTP-Referer") != "https://github.com/xpoorib/pooria-ai"
             or self.headers.get("X-Title") != "POORIA AI"
         ):
@@ -95,6 +125,10 @@ class ProviderDouble(BaseHTTPRequestHandler):
             self.respond(200, json.dumps({
                 "choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [{"id": "call_test", "type": "function", "function": {"name": "lookup", "arguments": '{"q":"test"}'}}]}}],
             }).encode())
+        elif model == "bad-tool-model":
+            self.respond(200, b'{"choices":[{"message":{"content":null,"tool_calls":"execute this"}}]}')
+        elif model == "bad-tool-args":
+            self.respond(200, b'{"choices":[{"message":{"content":null,"tool_calls":[{"type":"function","function":{"name":"lookup","arguments":"not-json"}}]}}]}')
         elif model == "slow-timeout":
             time.sleep(2.2)
             try:
@@ -142,9 +176,21 @@ def main() -> int:
         print("POORIA contract assertions reported failure", file=sys.stderr)
         return 1
     if RETRY_COUNT != 2:
-        print(f"expected one retry (2 requests), got {RETRY_COUNT}", file=sys.stderr)
+        print(f"expected one 503 retry (2 requests), got {RETRY_COUNT}", file=sys.stderr)
         return 1
-    if not REQUESTS or any(item.get("stream") is not False for item in REQUESTS if item.get("model") not in ("embedding-model", "bad-embedding")):
+    if RATE_RETRY_COUNT != 2 or EMBED_RETRY_COUNT != 2:
+        print(f"expected bounded 429 retry for chat and embeddings; got {RATE_RETRY_COUNT} and {EMBED_RETRY_COUNT}", file=sys.stderr)
+        return 1
+    if len(RATE_RETRY_TIMES) != 2 or RATE_RETRY_TIMES[1] - RATE_RETRY_TIMES[0] < 0.8:
+        print("chat retry did not honor the one-second Retry-After header", file=sys.stderr)
+        return 1
+    if len(EMBED_RETRY_TIMES) != 2 or EMBED_RETRY_TIMES[1] - EMBED_RETRY_TIMES[0] < 0.8:
+        print("embedding retry did not honor the one-second Retry-After header", file=sys.stderr)
+        return 1
+    if any(headers.get("authorization") != "Bearer contract-test-key" for headers in OBSERVED_HEADERS):
+        print("provider requests did not carry the expected test-only bearer credential", file=sys.stderr)
+        return 1
+    if not REQUESTS or any(item.get("stream") is not False for item in REQUESTS if "input" not in item):
         print("chat requests must explicitly disable unsupported streaming", file=sys.stderr)
         return 1
     print(f"provider contract test double observed {len(REQUESTS)} requests; no external provider used")
